@@ -5,7 +5,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
-# Generated data and run output must never be committed
+# Generated data must never be committed
 *.mp4
 *.mov
 *.pt
