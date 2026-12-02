@@ -1,0 +1,20 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Generated data must never be committed
+*.mp4
+*.mov
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.glb
+*.usdz
+*.ply
+*.npy
+logs/
+runs/
+cyscan_workspace
