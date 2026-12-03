@@ -39,3 +39,21 @@ def vfr_video(synthetic_video, tmp_path_factory):
     _ffmpeg("-i", str(synthetic_video), "-vf", "select='not(mod(n,3))'", "-fps_mode", "vfr",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path))
     return path
+
+
+@pytest.fixture(scope="session")
+def red_video(tmp_path_factory):
+    """A 1-second video of pure red: every frame identical, and the true colour is known."""
+    path = tmp_path_factory.mktemp("videos") / "red.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "color=c=red:size=64x64:rate=10", "-t", "1",
+            "-pix_fmt", "yuv420p", "-c:v", "libx264", str(path))
+    return path
+
+
+@pytest.fixture(scope="session")
+def blurry_video(synthetic_video, tmp_path_factory):
+    """The synthetic video with a strong blur applied to every frame."""
+    path = tmp_path_factory.mktemp("videos") / "blurry.mp4"
+    _ffmpeg("-i", str(synthetic_video), "-vf", "gblur=sigma=4",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path))
+    return path

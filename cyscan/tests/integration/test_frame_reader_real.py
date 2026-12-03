@@ -44,3 +44,10 @@ def test_stopping_early_does_not_hang_or_fail(synthetic_video):
     assert next(frames).index == 0
     assert next(frames).index == 1
     frames.close()
+
+
+def test_colour_order_is_bgr(red_video):
+    image = decode(red_video)[0].image
+    blue, green, red = image.reshape(-1, 3).mean(axis=0)
+    assert red > 240
+    assert green < 15 and blue < 15
