@@ -30,3 +30,12 @@ def rotated_video(synthetic_video, tmp_path_factory):
     path = tmp_path_factory.mktemp("videos") / "rotated.mp4"
     _ffmpeg("-display_rotation", "90", "-i", str(synthetic_video), "-c", "copy", str(path))
     return path
+
+
+@pytest.fixture(scope="session")
+def vfr_video(synthetic_video, tmp_path_factory):
+    """Keeps every 3rd frame and the original timing, so frames are 0.1 s apart instead of 1/30 s."""
+    path = tmp_path_factory.mktemp("videos") / "vfr.mp4"
+    _ffmpeg("-i", str(synthetic_video), "-vf", "select='not(mod(n,3))'", "-fps_mode", "vfr",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path))
+    return path
