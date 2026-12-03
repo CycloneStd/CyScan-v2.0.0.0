@@ -1,5 +1,5 @@
 preprocess:
   image_format: png        # png = lossless but large, jpg = smaller files
-  blur_ratio: 0.6          # drop a frame whose sharpness is below this fraction of the video's median. On the first real clip (10 s, handheld) 0.6 dropped 22 of 304 frames, all from the clearly blurry tail. Tuned on ONE clip only.
+  blur_ratio: 0.7         # drop a frame whose sharpness is below this fraction of the video's median. On the first real clip (10 s, handheld) 0.6 dropped 22 of 304 frames, all from the clearly blurry tail. Tuned on ONE clip only.
   min_change: 0.03         # keep a frame only if it differs from the last kept frame by at least this much; 0 = identical, 1 = black vs white. First real clip: 0.02 kept 180, 0.03 kept 123, 0.05 kept 67 of 304. Tuned on ONE clip only.
   min_selected_frames: 10  # fewer usable frames than this means the video is rejected (PLACEHOLDER: needs Phase 2 and 4 results)
