@@ -1,2 +1,6 @@
+# Default CyScan settings. Every value the code uses is defined here.
 preprocess:
-  image_format: png
+  image_format: png        # png = lossless but large, jpg = smaller files
+  blur_ratio: 0.6          # drop a frame whose sharpness is below this fraction of the video's median
+  min_change: 0.02         # keep a frame only if it differs from the last kept frame by at least this much
+  min_selected_frames: 10  # fewer usable frames than this means the video is rejected
