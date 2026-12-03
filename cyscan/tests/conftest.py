@@ -1,0 +1,32 @@
+import subprocess
+
+import pytest
+
+
+def _ffmpeg(*args):
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *args], check=True)
+
+
+@pytest.fixture(scope="session")
+def synthetic_video(tmp_path_factory):
+    """A 2-second 640x480 video at 30 fps (60 frames)."""
+    path = tmp_path_factory.mktemp("videos") / "synthetic.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "testsrc2=size=640x480:rate=30", "-t", "2",
+            "-pix_fmt", "yuv420p", "-c:v", "libx264", str(path))
+    return path
+
+
+@pytest.fixture(scope="session")
+def audio_only_video(tmp_path_factory):
+    """An .mp4 container that holds sound but no video."""
+    path = tmp_path_factory.mktemp("videos") / "audio_only.mp4"
+    _ffmpeg("-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "aac", str(path))
+    return path
+
+
+@pytest.fixture(scope="session")
+def rotated_video(synthetic_video, tmp_path_factory):
+    """The synthetic video with a 'rotate by 90 degrees' flag added, like a portrait phone video."""
+    path = tmp_path_factory.mktemp("videos") / "rotated.mp4"
+    _ffmpeg("-display_rotation", "90", "-i", str(synthetic_video), "-c", "copy", str(path))
+    return path
