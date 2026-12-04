@@ -39,3 +39,23 @@ Each entry in `frames`:
 | `timestamp_s` | Presentation time of that frame in the source video. |
 | `sharpness` | Variance of the Laplacian (higher = sharper). |
 | `change_from_previous_kept` | 0 to 1 difference from the previously kept frame; `null` for the first. |
+
+## Stage 2: depth and cameras  (`runs/<run_id>/02_depth/`)  DRAFT
+
+Written by the depth stage. This draft becomes final after the first real model output has been
+checked against it (the points marked CONFIRM below).
+
+- One entry per frame of `01_frames`, in the same order, named by the original video frame number.
+- `depth/<frame>.npy`: float32, shape (H, W). H x W is the size the model predicted at, which is
+  smaller than the frames in `01_frames` (the model resizes). CONFIRM: whether the values are the
+  distance along the camera's viewing axis (z-depth) or along the pixel's ray.
+- `conf/<frame>.npy`: float32, shape (H, W), the model's confidence. CONFIRM: its range.
+- `cameras.json`: for each frame, `extrinsic_w2c` (4x4, world-to-camera, OpenCV convention: x right,
+  y down, z forward) and `intrinsic` (3x3, in pixels of the H x W depth image).
+- `depth.json` is written LAST. A folder without it is an incomplete stage. It records the model
+  name, revision and license, the device, library versions, the H x W the model predicted at, and
+  whether the depth scale is relative or metric.
+- The frames handed to a model are BGR (OpenCV order). Models that expect RGB are converted by their
+  adapter. CONFIRM with a known-colour image on the first real run.
+- Scale: relative unless stated in `depth.json`. Physical scale is established in Phase 4.
+- Every prediction is checked by `cyscan.stages.depth.contract.validate_prediction` before saving.
