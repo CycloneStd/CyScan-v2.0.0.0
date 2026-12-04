@@ -7,7 +7,7 @@ import pytest
 
 from cyscan import paths
 from cyscan.config import load_config
-from cyscan.run import create_run, hash_file
+from cyscan.run import create_run, hash_file, load_run
 
 FIXED_TIME = datetime(2026, 12, 2, 14, 15, 0, tzinfo=timezone.utc)
 
@@ -97,3 +97,51 @@ def test_hash_file_matches_hashlib_for_a_file_larger_than_one_chunk(tmp_path):
     path = tmp_path / "big.bin"
     path.write_bytes(data)
     assert hash_file(path) == hashlib.sha256(data).hexdigest()
+
+
+def test_load_run_finds_a_run_by_its_id(video):
+    run = create_run(video, load_config(), now=FIXED_TIME)
+    found = load_run(run.run_id)
+    assert found.run_id == run.run_id
+    assert found.root == run.root.resolve()
+
+
+def test_load_run_finds_a_run_by_its_folder_path(video):
+    run = create_run(video, load_config(), now=FIXED_TIME)
+    assert load_run(str(run.root)).run_id == run.run_id
+    assert load_run(run.root).run_id == run.run_id
+
+
+def test_latest_means_the_newest_run(video):
+    config = load_config()
+    older = create_run(video, config, now=FIXED_TIME)
+    newer = create_run(
+        video,
+        config,
+        now=FIXED_TIME.replace(second=30),
+    )
+    assert load_run("latest").run_id == newer.run_id
+    assert load_run("latest").run_id != older.run_id
+
+
+def test_latest_with_no_runs_is_an_error():
+    with pytest.raises(FileNotFoundError, match="no runs"):
+        load_run("latest")
+
+
+def test_an_unknown_run_is_an_error():
+    with pytest.raises(FileNotFoundError, match="No run found"):
+        load_run("20990101-000000_abcdef")
+
+
+def test_a_folder_without_run_json_is_not_a_run(tmp_path):
+    (tmp_path / "just_a_folder").mkdir()
+    with pytest.raises(FileNotFoundError, match="No run found"):
+        load_run(tmp_path / "just_a_folder")
+
+
+def test_a_corrupted_run_json_is_reported(video):
+    run = create_run(video, load_config(), now=FIXED_TIME)
+    (run.root / "run.json").write_text("{not json")
+    with pytest.raises(ValueError, match="not a valid run record"):
+        load_run(run.run_id)

@@ -69,3 +69,39 @@ def create_run(video_path, config: Config, now: datetime | None = None) -> Run:
     }
     (root / "run.json").write_text(json.dumps(info, indent=2) + "\n")
     return Run(run_id=run_id, root=root)
+
+
+def load_run(identifier) -> Run:
+    """Find an existing run from its id, the word 'latest', or the path of its folder."""
+    text = str(identifier)
+    runs = paths.runs_dir()
+    if text == "latest":
+        candidates = (
+            sorted(
+                path
+                for path in runs.glob("*")
+                if (path / "run.json").is_file()
+            )
+            if runs.is_dir()
+            else []
+        )
+        if not candidates:
+            raise FileNotFoundError(f"There are no runs in {runs}")
+        root = candidates[-1]
+    elif (runs / text / "run.json").is_file():
+        root = runs / text
+    elif (Path(text).expanduser() / "run.json").is_file():
+        root = Path(text).expanduser()
+    else:
+        raise FileNotFoundError(
+            f"No run found for '{text}' (no run.json in {runs / text})"
+        )
+
+    root = root.resolve()
+    try:
+        run_id = json.loads((root / "run.json").read_text())["run_id"]
+    except (json.JSONDecodeError, KeyError, TypeError) as error:
+        raise ValueError(
+            f"{root / 'run.json'} is not a valid run record: {error!r}"
+        ) from error
+    return Run(run_id=run_id, root=root)
