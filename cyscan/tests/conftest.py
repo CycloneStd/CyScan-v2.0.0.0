@@ -143,3 +143,13 @@ def fake_model():
         device="cpu",
     )
     return predict, info, calls
+
+
+@pytest.fixture
+def depth_run(frames_run, fake_model):
+    """The same run after the depth stage, produced with the fake model."""
+    from cyscan.stages.depth.stage import run_depth
+
+    predict, info, _ = fake_model
+    run_depth(frames_run, predict, info)
+    return frames_run

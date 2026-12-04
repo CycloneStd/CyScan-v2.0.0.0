@@ -60,3 +60,6 @@ checked against it (the points marked CONFIRM below).
   image) that the model's own image loader reads the colours correctly.
 - Scale: relative unless stated in `depth.json`. Physical scale is established in Phase 4.
 - Every prediction is checked by `cyscan.stages.depth.contract.validate_prediction` before saving.
+- Read a finished stage back with `cyscan.stages.depth.reader.load_depth_stage(run_root)`: it checks
+  the stage is complete, that the folders hold exactly the files `cameras.json` lists, that the sizes
+  agree, and then re-runs the same validation that ran before saving.
