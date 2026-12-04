@@ -1,9 +1,14 @@
+"""Loads and validates CyScan settings from YAML files."""
+
 from dataclasses import dataclass, fields
 from pathlib import Path
 
 import yaml
 
 from cyscan import paths
+
+REF_VIEW_STRATEGIES = ("first", "middle", "saddle_balanced", "saddle_sim_range")
+DEVICES = ("auto", "cuda", "cpu")
 
 
 class ConfigError(Exception):
@@ -16,7 +21,7 @@ def _is_number(value) -> bool:
 
 @dataclass(frozen=True)
 class PreprocessConfig:
-    image_format: str
+    image_format: str          # no defaults here: the defaults live in default.yaml
     blur_ratio: float
     min_change: float
     min_selected_frames: int
@@ -30,15 +35,36 @@ class PreprocessConfig:
             raise ValueError(f"min_change must be a number above 0 and up to 1, got {self.min_change!r}")
         if (isinstance(self.min_selected_frames, bool) or not isinstance(self.min_selected_frames, int)
                 or self.min_selected_frames < 1):
-            raise ValueError(
-                f"min_selected_frames must be a whole number of at least 1, "
-                f"got {self.min_selected_frames!r}"
-            )
+            raise ValueError(f"min_selected_frames must be a whole number of at least 1, got {self.min_selected_frames!r}")
+
+
+@dataclass(frozen=True)
+class DepthConfig:
+    checkpoint: str
+    process_res: int
+    ref_view_strategy: str
+    device: str
+    allow_noncommercial: bool
+
+    def __post_init__(self):
+        if not isinstance(self.checkpoint, str) or not self.checkpoint.strip():
+            raise ValueError(f"checkpoint must be a non-empty text, got {self.checkpoint!r}")
+        if isinstance(self.process_res, bool) or not isinstance(self.process_res, int) or self.process_res < 64:
+            raise ValueError(f"process_res must be a whole number of at least 64, got {self.process_res!r}")
+        if self.ref_view_strategy not in REF_VIEW_STRATEGIES:
+            raise ValueError(f"ref_view_strategy must be one of {REF_VIEW_STRATEGIES}, got {self.ref_view_strategy!r}")
+        if self.device not in DEVICES:
+            raise ValueError(f"device must be one of {DEVICES}, got {self.device!r}")
+        if not isinstance(self.allow_noncommercial, bool):
+            raise ValueError(f"allow_noncommercial must be true or false, got {self.allow_noncommercial!r}")
 
 
 @dataclass(frozen=True)
 class Config:
     preprocess: PreprocessConfig
+    # load_config always fills this in. It is optional only so that code and tests that deal with
+    # the preprocess stage alone do not have to build a depth section.
+    depth: DepthConfig | None = None
 
 
 def _read_yaml(path: Path) -> dict:
@@ -82,8 +108,11 @@ def load_config(override: Path | None = None) -> Config:
     if override is not None:
         data = _merge(data, _read_yaml(Path(override)))
 
-    unknown_sections = set(data) - {"preprocess"}
+    unknown_sections = set(data) - {"preprocess", "depth"}
     if unknown_sections:
         raise ConfigError(f"Unknown config section(s): {sorted(unknown_sections)}")
 
-    return Config(preprocess=_build_section(PreprocessConfig, data.get("preprocess", {}), "preprocess"))
+    return Config(
+        preprocess=_build_section(PreprocessConfig, data.get("preprocess", {}), "preprocess"),
+        depth=_build_section(DepthConfig, data.get("depth", {}), "depth"),
+    )

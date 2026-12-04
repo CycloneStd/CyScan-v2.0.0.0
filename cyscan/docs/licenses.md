@@ -20,3 +20,7 @@ file or the model card. TODO = not checked yet.
 
 Verified source for the DA3 rows: the project README model-card table
 (github.com/ByteDance-Seed/Depth-Anything-3), read on 2026-12-04.
+
+
+Enforcement: `da3_adapter.KNOWN_CHECKPOINTS` refuses any checkpoint that is not listed there, and any
+non-commercial checkpoint unless `depth.allow_noncommercial` is set to true in a config override.
