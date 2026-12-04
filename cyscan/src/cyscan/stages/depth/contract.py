@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -31,12 +32,14 @@ class DepthPrediction:
     confidence:   (N, H, W)
     extrinsics:   (N, 4, 4) world-to-camera, OpenCV convention (x right, y down, z forward)
     intrinsics:   (N, 3, 3) in pixels of the H x W depth image
+    meta:         anything extra the model wants recorded (for example peak GPU memory); must be JSON-friendly
     """
 
     depth: np.ndarray
     confidence: np.ndarray
     extrinsics: np.ndarray
     intrinsics: np.ndarray
+    meta: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,15 @@ def _float_array(name: str, value, ndim: int) -> np.ndarray:
 
 def validate_prediction(prediction: DepthPrediction, expected_frames: int) -> PredictionReport:
     """Check a prediction against the contract. Raises DepthContractError, or returns a report."""
+    if not isinstance(prediction, DepthPrediction):
+        raise DepthContractError(f"The model must return a DepthPrediction, got {type(prediction).__name__}")
+    if not isinstance(prediction.meta, dict):
+        raise DepthContractError(f"meta must be a dictionary, got {type(prediction.meta).__name__}")
+    try:
+        json.dumps(prediction.meta)
+    except (TypeError, ValueError) as error:
+        raise DepthContractError(f"meta must be JSON-serialisable: {error}") from error
+
     depth = _float_array("depth", prediction.depth, 3)
     conf = _float_array("confidence", prediction.confidence, 3)
     extrinsics = _float_array("extrinsics", prediction.extrinsics, 3)

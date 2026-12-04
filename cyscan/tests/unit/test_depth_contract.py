@@ -158,3 +158,18 @@ def test_an_unusual_focal_length_gives_a_warning():
     k[:, 0, 0] = k[:, 1, 1] = 0.5
     report = validate_prediction(make(intrinsics=k), 3)
     assert sum("focal length" in w for w in report.warnings) == 3
+
+
+def test_something_that_is_not_a_prediction_is_rejected():
+    with pytest.raises(DepthContractError, match="DepthPrediction"):
+        validate_prediction(None, 3)
+
+
+def test_meta_must_be_a_dictionary():
+    with pytest.raises(DepthContractError, match="meta"):
+        validate_prediction(make(meta=[1, 2]), 3)
+
+
+def test_meta_must_be_json_serialisable():
+    with pytest.raises(DepthContractError, match="JSON"):
+        validate_prediction(make(meta={"bad": {1, 2}}), 3)

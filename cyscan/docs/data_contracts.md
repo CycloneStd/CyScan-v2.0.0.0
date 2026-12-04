@@ -55,7 +55,8 @@ checked against it (the points marked CONFIRM below).
 - `depth.json` is written LAST. A folder without it is an incomplete stage. It records the model
   name, revision and license, the device, library versions, the H x W the model predicted at, and
   whether the depth scale is relative or metric.
-- The frames handed to a model are BGR (OpenCV order). Models that expect RGB are converted by their
-  adapter. CONFIRM with a known-colour image on the first real run.
+- The model is given the file paths of the frames in `01_frames`, not decoded pixels, so no
+  colour-order conversion happens inside CyScan. CONFIRM on the first real run (a known-colour test
+  image) that the model's own image loader reads the colours correctly.
 - Scale: relative unless stated in `depth.json`. Physical scale is established in Phase 4.
 - Every prediction is checked by `cyscan.stages.depth.contract.validate_prediction` before saving.
