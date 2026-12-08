@@ -24,3 +24,12 @@ Verified source for the DA3 rows: the project README model-card table
 
 Enforcement: `da3_adapter.KNOWN_CHECKPOINTS` refuses any checkpoint that is not listed there, and any
 non-commercial checkpoint unless `depth.allow_noncommercial` is set to true in a config override.
+
+Second read of the DA3 README: DA3-BASE and DA3-SMALL are listed as Apache 2.0 and have no "-1.1"
+variants. Their Hugging Face ids are depth-anything/DA3-BASE and depth-anything/DA3-SMALL. The "-1.1"
+variants exist only for LARGE, GIANT and NESTED (all CC BY-NC 4.0); they are not in
+da3_adapter.KNOWN_CHECKPOINTS, so they would be refused. The model card and license file of DA3-BASE
+have still not been read: do that before the first download.
+
+Open question: the README does not say whether the original DA3-BASE has the training bug that the
+"-1.1" retrained versions of the larger models fixed.
