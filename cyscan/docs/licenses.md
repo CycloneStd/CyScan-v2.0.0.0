@@ -1,0 +1,35 @@
+# Models and licenses
+
+Rule: check the license before downloading any checkpoint, and record it here. CyScan is intended
+for commercial use, so only commercial-friendly licenses may be used in the product pipeline.
+
+Status: README-ONLY = taken from the project's README table, not yet confirmed from the license
+file or the model card. TODO = not checked yet.
+
+| Component | Checkpoint | License | Commercial use | Status | Notes |
+|---|---|---|---|---|---|
+| Depth Anything 3 | DA3-BASE (0.12B) | Apache 2.0 | Yes | README-ONLY | Chosen main model. Estimates depth and poses. Check whether a -1.1 retrained Base exists. |
+| Depth Anything 3 | DA3-SMALL (0.08B) | Apache 2.0 | Yes | README-ONLY | For laptop CPU smoke tests. |
+| Depth Anything 3 | DA3-LARGE, DA3-GIANT, DA3NESTED-GIANT-LARGE (and -1.1) | CC BY-NC 4.0 | NO | README-ONLY | Research comparison only. Never in the product pipeline. |
+| Depth Anything 3 | DA3METRIC-LARGE, DA3MONO-LARGE | Apache 2.0 | Yes | README-ONLY | Single-image models: no camera poses. |
+| Depth Anything 3 | source code (repository) | ? | ? | TODO | Read the repository's license file. |
+| DA3-Streaming | loop-closure model (SALAD) | ? | ? | TODO | Only if streaming is adopted. |
+| SAM 2 | | ? | ? | TODO | Phase 3. |
+| gsplat | | ? | ? | TODO | Phase 6. |
+| VGGT | | ? | ? | TODO | Only if used as a fallback. |
+
+Verified source for the DA3 rows: the project README model-card table
+(github.com/ByteDance-Seed/Depth-Anything-3), read on 2026-12-04.
+
+
+Enforcement: `da3_adapter.KNOWN_CHECKPOINTS` refuses any checkpoint that is not listed there, and any
+non-commercial checkpoint unless `depth.allow_noncommercial` is set to true in a config override.
+
+Second read of the DA3 README: DA3-BASE and DA3-SMALL are listed as Apache 2.0 and have no "-1.1"
+variants. Their Hugging Face ids are depth-anything/DA3-BASE and depth-anything/DA3-SMALL. The "-1.1"
+variants exist only for LARGE, GIANT and NESTED (all CC BY-NC 4.0); they are not in
+da3_adapter.KNOWN_CHECKPOINTS, so they would be refused. The model card and license file of DA3-BASE
+have still not been read: do that before the first download.
+
+Open question: the README does not say whether the original DA3-BASE has the training bug that the
+"-1.1" retrained versions of the larger models fixed.

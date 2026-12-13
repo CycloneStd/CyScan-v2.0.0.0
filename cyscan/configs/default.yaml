@@ -1,0 +1,13 @@
+preprocess:
+  image_format: png        # png = lossless but large, jpg = smaller files
+  blur_ratio: 0.7         # drop a frame whose sharpness is below this fraction of the video's median. On the first real clip (10 s, handheld) 0.6 dropped 22 of 304 frames, all from the clearly blurry tail. Tuned on ONE clip only.
+  min_change: 0.03         # keep a frame only if it differs from the last kept frame by at least this much; 0 = identical, 1 = black vs white. First real clip: 0.02 kept 180, 0.03 kept 123, 0.05 kept 67 of 304. Tuned on ONE clip only.
+  min_selected_frames: 10  # fewer usable frames than this means the video is rejected (PLACEHOLDER: needs Phase 2 and 4 results)
+
+
+depth:
+  checkpoint: depth-anything/DA3-BASE   # Hugging Face id of the weights. Apache 2.0 per the project README; confirm from the model card before the first download.
+  process_res: 504            # the model resizes each frame so its longer side is this many pixels (its default)
+  ref_view_strategy: middle   # which frame the model treats as the reference; its documentation recommends "middle" for video
+  device: auto                # auto = use the GPU if there is one, otherwise the CPU
+  allow_noncommercial: false  # keep false: CyScan is commercial. true only for research comparisons with non-commercial checkpoints.
