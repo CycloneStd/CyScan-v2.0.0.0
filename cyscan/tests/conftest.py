@@ -153,3 +153,45 @@ def depth_run(frames_run, fake_model):
     predict, info, _ = fake_model
     run_depth(frames_run, predict, info)
     return frames_run
+
+@pytest.fixture(scope="session")
+def marker_scene():
+    """Pictures of a printed ArUco marker seen from known camera positions."""
+    from types import SimpleNamespace
+
+    import cv2
+    import numpy as np
+
+    from cyscan.stages.geometry.marker import MARKER_DICTIONARY, MARKER_ID
+
+    size_m = 0.10                 # the black square is 10 cm wide
+    image_size = (640, 480)       # width, height
+    camera_matrix = np.array([[600.0, 0, 320.0], [0, 600.0, 240.0], [0, 0, 1]])
+
+    def look_at(center, target=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0)):
+        """World-to-camera pose (R, t) of a camera at `center` looking at `target`. The world is the marker's frame."""
+        center = np.asarray(center, dtype=np.float64)
+        forward = np.asarray(target, dtype=np.float64) - center
+        forward /= np.linalg.norm(forward)
+        right = np.cross(forward, up)
+        right /= np.linalg.norm(right)
+        down = np.cross(forward, right)
+        rotation = np.stack([right, down, forward])
+        return rotation, -rotation @ center
+
+    def render(rotation, translation, marker_id=MARKER_ID):
+        dictionary = cv2.aruco.getPredefinedDictionary(MARKER_DICTIONARY)
+        marker = cv2.aruco.generateImageMarker(dictionary, marker_id, 200)
+        sheet = cv2.copyMakeBorder(marker, 50, 50, 50, 50, cv2.BORDER_CONSTANT, value=255)  # 300 x 300, white border
+        sheet = cv2.cvtColor(sheet, cv2.COLOR_GRAY2BGR)
+        # sheet pixel -> position on the marker's plane in metres (the sheet's centre is the marker's centre)
+        to_plane = np.array([[size_m / 200, 0, -150 * size_m / 200],
+                             [0, -size_m / 200, 150 * size_m / 200],
+                             [0, 0, 1]])
+        homography = camera_matrix @ np.column_stack([rotation[:, 0], rotation[:, 1], translation]) @ to_plane
+        canvas = np.full((image_size[1], image_size[0], 3), 128, dtype=np.uint8)
+        return cv2.warpPerspective(sheet, homography, image_size, dst=canvas,
+                                   flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_TRANSPARENT)
+
+    return SimpleNamespace(size_m=size_m, image_size=image_size, camera_matrix=camera_matrix,
+                           look_at=look_at, render=render)
