@@ -167,6 +167,9 @@ def marker_scene():
     size_m = 0.10                 # the black square is 10 cm wide
     image_size = (640, 480)       # width, height
     camera_matrix = np.array([[600.0, 0, 320.0], [0, 600.0, 240.0], [0, 0, 1]])
+    oversample = 4                # draw 4x larger, then shrink by averaging: smooth edges, like a real camera
+    marker_px = 240               # 6 modules of 40 px each, so every module has a whole number of pixels
+    border_px = 60                # the white margin the detector needs
 
     def look_at(center, target=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0)):
         """World-to-camera pose (R, t) of a camera at `center` looking at `target`. The world is the marker's frame."""
@@ -181,17 +184,25 @@ def marker_scene():
 
     def render(rotation, translation, marker_id=MARKER_ID):
         dictionary = cv2.aruco.getPredefinedDictionary(MARKER_DICTIONARY)
-        marker = cv2.aruco.generateImageMarker(dictionary, marker_id, 200)
-        sheet = cv2.copyMakeBorder(marker, 50, 50, 50, 50, cv2.BORDER_CONSTANT, value=255)  # 300 x 300, white border
+        marker = cv2.aruco.generateImageMarker(dictionary, marker_id, marker_px)
+        sheet = cv2.copyMakeBorder(marker, border_px, border_px, border_px, border_px,
+                                   cv2.BORDER_CONSTANT, value=255)
         sheet = cv2.cvtColor(sheet, cv2.COLOR_GRAY2BGR)
-        # sheet pixel -> position on the marker's plane in metres (the sheet's centre is the marker's centre)
-        to_plane = np.array([[size_m / 200, 0, -150 * size_m / 200],
-                             [0, -size_m / 200, 150 * size_m / 200],
-                             [0, 0, 1]])
-        homography = camera_matrix @ np.column_stack([rotation[:, 0], rotation[:, 1], translation]) @ to_plane
-        canvas = np.full((image_size[1], image_size[0], 3), 128, dtype=np.uint8)
-        return cv2.warpPerspective(sheet, homography, image_size, dst=canvas,
+
+        centre = (marker_px + 2 * border_px - 1) / 2
+        unit = size_m / marker_px
+        to_plane = np.array([[unit, 0, -centre * unit], [0, -unit, centre * unit], [0, 0, 1]])
+
+        s = oversample
+        fine_matrix = np.array([[s * camera_matrix[0, 0], 0, s * (camera_matrix[0, 2] + 0.5) - 0.5],
+                                [0, s * camera_matrix[1, 1], s * (camera_matrix[1, 2] + 0.5) - 0.5],
+                                [0, 0, 1]])
+        homography = fine_matrix @ np.column_stack([rotation[:, 0], rotation[:, 1], translation]) @ to_plane
+        fine_size = (image_size[0] * s, image_size[1] * s)
+        canvas = np.full((fine_size[1], fine_size[0], 3), 128, dtype=np.uint8)
+        fine = cv2.warpPerspective(sheet, homography, fine_size, dst=canvas,
                                    flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_TRANSPARENT)
+        return cv2.resize(fine, image_size, interpolation=cv2.INTER_AREA)
 
     return SimpleNamespace(size_m=size_m, image_size=image_size, camera_matrix=camera_matrix,
                            look_at=look_at, render=render)

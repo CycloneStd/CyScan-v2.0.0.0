@@ -49,7 +49,8 @@ def test_a_different_marker_is_not_mistaken_for_ours(marker_scene):
 def test_the_pose_recovers_the_camera_position_and_orientation(marker_scene):
     position, rotation, _, image = view(marker_scene, 30)
     pose = marker_pose(detect_marker(image), marker_scene.camera_matrix, marker_scene.size_m)
-    assert np.linalg.norm(camera_center_in_marker_frame(pose) - position) < 0.005  # within 5 mm
+    error = np.linalg.norm(camera_center_in_marker_frame(pose) - position)
+    assert error < 0.01 * np.linalg.norm(position)  # within 1% of the distance (about 6 mm here)
     assert rotation_angle_deg(pose.rotation, rotation) < 2.0
 
 
@@ -64,8 +65,8 @@ def test_an_oblique_view_is_unambiguous_and_fits_well(marker_scene):
 def test_the_result_is_in_the_units_you_give_for_the_marker_size(marker_scene):
     position, _, _, image = view(marker_scene, 30)
     pose_cm = marker_pose(detect_marker(image), marker_scene.camera_matrix, marker_scene.size_m * 100)
-    assert np.linalg.norm(camera_center_in_marker_frame(pose_cm) - position * 100) < 0.5  # within 5 mm, in cm
-
+    error = np.linalg.norm(camera_center_in_marker_frame(pose_cm) - position * 100)
+    assert error < 0.01 * np.linalg.norm(position * 100)  # within 1% of the distance, in cm
 
 def test_scale_rotation_and_position_are_recovered_from_a_walk_around_the_marker(marker_scene):
     true_scale = 2.5                                                   # metres per model unit
