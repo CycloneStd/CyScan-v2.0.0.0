@@ -11,3 +11,13 @@ depth:
   ref_view_strategy: middle   # which frame the model treats as the reference; its documentation recommends "middle" for video
   device: auto                # auto = use the GPU if there is one, otherwise the CPU
   allow_noncommercial: false  # keep false: CyScan is commercial. true only for research comparisons with non-commercial checkpoints.
+
+
+scale: 
+  marker_id: 7
+  marker_size_cm: 10.0
+  min_marker_frames: 6
+  max_reprojection_px: 1.5
+  min_ambiguity: 1.5
+  min_side_px: 40
+  max_fit_error_ratio: 0.10

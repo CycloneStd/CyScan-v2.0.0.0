@@ -86,3 +86,32 @@ def test_depth_settings_can_be_overridden(tmp_path):
     depth = load_config(override).depth
     assert (depth.process_res, depth.device) == (672, "cpu")
     assert depth.checkpoint == load_config().depth.checkpoint  # the other values keep their defaults
+
+
+def test_default_scale_settings_are_valid():
+    scale = load_config().scale
+    assert 0 <= scale.marker_id <= 49 and scale.marker_size_cm > 0 and scale.min_marker_frames >= 4
+
+
+@pytest.mark.parametrize("text", [
+    "marker_id: 99",
+    "marker_size_cm: 0",
+    "marker_size_cm: big",
+    "min_marker_frames: 3",
+    "min_ambiguity: 0.5",
+    "min_side_px: -1",
+    "max_fit_error_ratio: 2",
+])
+def test_bad_scale_values_are_rejected(tmp_path, text):
+    override = tmp_path / "bad.yaml"
+    override.write_text(f"scale:\n  {text}\n")
+    with pytest.raises(ConfigError, match=text.split(":")[0]):
+        load_config(override)
+
+
+def test_scale_settings_can_be_overridden(tmp_path):
+    override = tmp_path / "override.yaml"
+    override.write_text("scale:\n  marker_size_cm: 9.8\n  marker_id: 12\n")
+    scale = load_config(override).scale
+    assert (scale.marker_size_cm, scale.marker_id) == (9.8, 12)
+    assert scale.min_marker_frames == load_config().scale.min_marker_frames  # the rest keep their defaults
