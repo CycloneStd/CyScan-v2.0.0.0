@@ -63,3 +63,21 @@ checked against it (the points marked CONFIRM below).
 - Read a finished stage back with `cyscan.stages.depth.reader.load_depth_stage(run_root)`: it checks
   the stage is complete, that the folders hold exactly the files `cameras.json` lists, that the sizes
   agree, and then re-runs the same validation that ran before saving.
+
+
+
+## Stage 4a: scale from the marker  (`runs/<run_id>/04_geometry/scale.json`)  DRAFT
+
+Written by `cyscan.stages.geometry.scale.run_scale` (`cyscan scale`). Needs the depth stage and the
+printed ArUco marker (4x4 family) visible in several frames.
+
+- `model_to_metric`: a 4x4 matrix. Multiplied by a point in the depth stage's world (homogeneous column
+  vector), it gives that point in metres in the marker's frame: origin at the marker's centre, x along its
+  printed top edge, y up the page, z out of the printed face. Includes the scale, rotation and shift.
+- `scale_m_per_model_unit`: the scale part alone.
+- `fit`: how many frames were used, the RMS disagreement between the model's camera positions and the
+  marker's (metres, and as a fraction of the distance), how far the cameras moved, and how much the scale
+  changes when single frames are left out (`scale_jackknife_pct`).
+- `observations`: one entry per frame with the reason it was used or not. `warnings`: soft problems.
+- Accuracy is limited by the depth stage's focal length estimate (used to measure the marker's
+  distance). CONFIRM on the first real run that the depth maps and camera positions share one scale.

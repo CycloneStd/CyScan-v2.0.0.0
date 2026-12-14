@@ -206,3 +206,72 @@ def marker_scene():
 
     return SimpleNamespace(size_m=size_m, image_size=image_size, camera_matrix=camera_matrix,
                            look_at=look_at, render=render)
+
+
+@pytest.fixture
+def make_marker_run(bare_run, marker_scene):
+
+    import json
+    from types import SimpleNamespace
+
+    import cv2
+    import numpy as np
+
+    from cyscan.stages.depth.contract import DepthPrediction
+    from cyscan.stages.depth.stage import ModelInfo, run_depth
+
+    def build(scramble_poses=False):
+        scene = marker_scene
+        truth = SimpleNamespace(
+            scale=2.5,  # metres per model unit
+            rotation=cv2.Rodrigues(np.array([0.3, -0.5, 0.8]))[0],
+            translation=np.array([1.0, -2.0, 0.5]),
+        )  # model world -> marker world:  X_marker = scale * rotation @ X_model + translation
+        rng = np.random.default_rng(3)
+
+        folder = bare_run.stage_dir("01_frames")
+        entries, poses = [], []
+        for i in range(11):
+            a = np.radians(20 * i)
+            radius, height = 0.5 + 0.05 * np.sin(i), 0.3 + 0.03 * np.cos(i)
+            position = np.array([radius * np.cos(a), radius * np.sin(a), height])
+            r_cam, t_cam = scene.look_at(position)               # the camera in the marker's world, in metres
+            name = f"{i * 10:06d}.png"
+            cv2.imwrite(str(folder / name), scene.render(r_cam, t_cam))
+            entries.append({"file": name, "original_index": i * 10, "timestamp_s": i / 3})
+
+            pose = np.eye(4)                                     # the same camera as the model would report it
+            pose[:3, :3] = r_cam @ truth.rotation
+            pose[:3, 3] = (r_cam @ truth.translation + t_cam) / truth.scale
+            if scramble_poses:                                   # a model whose poses are nonsense
+                q, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+                pose[:3, :3] = q * np.sign(np.linalg.det(q))
+                pose[:3, 3] = rng.normal(size=3)
+            poses.append(pose)
+
+        (folder / "frames.json").write_text(json.dumps({
+            "schema_version": 1, "run_id": bare_run.run_id,
+            "image_size": {"width": scene.image_size[0], "height": scene.image_size[1]},
+            "frames": entries,
+        }))
+
+        # the depth maps are half the size of the frames: fx = 300, and the principal point moves by
+        # (320 + 0.5) / 2 - 0.5 = 159.75 and (240 + 0.5) / 2 - 0.5 = 119.75
+        k_depth = np.array([[300.0, 0, 159.75], [0, 300.0, 119.75], [0, 0, 1]], dtype=np.float32)
+        count = len(entries)
+        prediction = DepthPrediction(
+            depth=np.ones((count, 240, 320), dtype=np.float32),
+            confidence=np.ones((count, 240, 320), dtype=np.float32),
+            extrinsics=np.stack(poses).astype(np.float32),
+            intrinsics=np.tile(k_depth, (count, 1, 1)),
+        )
+        info = ModelInfo(name="fake-marker-model", checkpoint="none", revision="test", license="test",
+                         scale="relative", device="cpu")
+        run_depth(bare_run, lambda paths: prediction, info)
+
+        truth.matrix = np.eye(4)
+        truth.matrix[:3, :3] = truth.scale * truth.rotation
+        truth.matrix[:3, 3] = truth.translation
+        return SimpleNamespace(run=bare_run, truth=truth, frame_count=count)
+
+    return build

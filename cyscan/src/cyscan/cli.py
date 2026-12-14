@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from cyscan import paths
+from dataclasses import replace
 from cyscan.config import ConfigError, load_config
 from cyscan.logging_setup import setup_logging, shutdown_logging
 from cyscan.run import create_run, load_run
@@ -16,6 +17,7 @@ from cyscan.stages.depth.stage import DepthStageError, run_depth
 from cyscan.stages.preprocess.frame_selection import SelectionError
 from cyscan.stages.preprocess.stage import STAGE_DIR, run_preprocess
 from cyscan.stages.preprocess.video_info import VideoError
+from cyscan.stages.geometry.scale import ScaleError, run_scale
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +55,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="YAML file whose values override configs/default.yaml",
     )
+    scale = commands.add_parser("scale", help="use the printed marker to turn the model's units into metres")
+    scale.add_argument("run", help="a run id, the word 'latest', or the path of a run folder")
+    scale.add_argument("--config", type=Path, default=None,
+                       help="YAML file whose values override configs/default.yaml")
+    scale.add_argument("--marker-size-cm", type=float, default=None,
+                       help="the measured side of the printed black square in cm (overrides the config)")
+    scale.add_argument("--overwrite", action="store_true",
+                       help="replace an existing scale.json (the old one is kept under a new name)")
     return parser
 
 
@@ -128,11 +138,45 @@ def depth_command(args) -> int:
     )
     return 0
 
+def scale_command(args) -> int:
+    try:
+        config = load_config(args.config)
+        settings = config.scale
+        if args.marker_size_cm is not None:
+            settings = replace(settings, marker_size_cm=args.marker_size_cm)  # validated again on creation
+        run = load_run(args.run)
+        run.logs_dir.mkdir(exist_ok=True)
+    except (ConfigError, OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+    setup_logging(run.logs_dir)
+    try:
+        document = run_scale(run, settings, overwrite=args.overwrite)
+    except (ScaleError, DepthContractError, OSError) as error:
+        logger.error("Scale stage failed: %s", error)
+        logger.error("Run folder (with logs): %s", run.root)
+        return 1
+    finally:
+        shutdown_logging()
+
+    fit = document["fit"]
+    jackknife = fit["scale_jackknife_pct"]
+    print(f"Run folder:   {run.root}")
+    print(f"Scale saved:  {run.root / '04_geometry' / 'scale.json'}")
+    print(f"Scale:        1 model unit = {document['scale_m_per_model_unit']:.4f} m "
+          f"(marker {settings.marker_size_cm:.1f} cm)")
+    print(f"Marker used in {fit['frames_used']} of {fit['frames_total']} frames ({fit['outliers']} outliers dropped)")
+    print(f"Fit error:    {fit['rmse_m'] * 100:.2f} cm ({fit['error_ratio']:.1%} of the distance)"
+          + (f"; scale varies {jackknife:.2f}% leaving single frames out" if jackknife is not None else ""))
+    print(f"Warnings:     {len(document['warnings'])}")
+    return 0
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     handlers = {
         "preprocess": preprocess_command,
         "depth": depth_command,
-    }
+        "scale": scale_command
+        }
     return handlers[args.command](args)
