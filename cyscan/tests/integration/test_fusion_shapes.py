@@ -102,7 +102,7 @@ def test_a_fused_mesh_can_be_saved_and_loaded_back(shape_scene,tmp_path):
         mesh,_,_ = fuse_scene(shape_scene,shape)
         path = tmp_path/f"{name}.ply"
         assert o3d.io.write_triangle_mesh(str(path),mesh)
-        loaded =  03d.io.read_triangle_mesh(str(path))
+        loaded = o3d.io.read_triangle_mesh(str(path))
         assert len(loaded.vertices) == len(mesh.vertices) 
         assert len(loaded.triangles) == len(mesh.triangles)
         assert np.allclose(mesh_summary(loaded)["extent_m"], mesh_summary(mesh)["extent_m"], atol=1e-5)
