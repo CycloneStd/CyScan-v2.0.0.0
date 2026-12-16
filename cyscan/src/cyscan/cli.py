@@ -1,5 +1,3 @@
-"""Command-line entry point: `cyscan preprocess VIDEO` and `cyscan depth RUN`."""
-
 import argparse
 import logging
 import sys
