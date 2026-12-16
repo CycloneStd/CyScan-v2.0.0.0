@@ -275,3 +275,77 @@ def make_marker_run(bare_run, marker_scene):
         return SimpleNamespace(run=bare_run, truth=truth, frame_count=count)
 
     return build
+
+
+@pytest.fixture(scope="session")
+def shape_scene():
+    """Depth maps of simple shapes of known size, seen from cameras on two rings around them."""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    width, height = 160, 120
+    k = np.array([[140.0, 0, 79.5], [0, 140.0, 59.5], [0, 0, 1]])  # the image centre is at (160 - 1) / 2
+
+    def look_at(center, target, up=(0.0, 0.0, 1.0)):
+        """World-to-camera 4x4 matrix of a camera at `center` looking at `target`."""
+        center = np.asarray(center, dtype=np.float64)
+        forward = np.asarray(target, dtype=np.float64) - center
+        forward /= np.linalg.norm(forward)
+        right = np.cross(forward, up)
+        right /= np.linalg.norm(right)
+        down = np.cross(forward, right)
+        rotation = np.stack([right, down, forward])
+        pose = np.eye(4)
+        pose[:3, :3] = rotation
+        pose[:3, 3] = -rotation @ center
+        return pose
+
+    def cameras(target=(0.0, 0.0, 0.2)):
+        poses = []
+        for i in range(12):  # a low ring, 90 cm from the object
+            a = 2 * np.pi * i / 12
+            poses.append(look_at((0.9 * np.cos(a), 0.9 * np.sin(a), 0.25), target))
+        for i in range(12):  # a high ring that looks down onto it
+            a = 2 * np.pi * (i + 0.5) / 12
+            poses.append(look_at((0.6 * np.cos(a), 0.6 * np.sin(a), 0.9), target))
+        return np.stack(poses)
+
+    def render(shape, extrinsic, kind="z"):
+        """Exact depth of a box or a sphere. 'z' gives depth along the viewing axis, 'ray' along each pixel's ray."""
+        u = np.arange(width, dtype=np.float64)[None, :]
+        v = np.arange(height, dtype=np.float64)[:, None]
+        d_cam = np.stack([np.broadcast_to((u - k[0, 2]) / k[0, 0], (height, width)),
+                          np.broadcast_to((v - k[1, 2]) / k[1, 1], (height, width)),
+                          np.ones((height, width))], axis=-1)   # every pixel's ray, with z = 1
+        rotation, translation = extrinsic[:3, :3], extrinsic[:3, 3]
+        origin = -rotation.T @ translation
+        d = d_cam @ rotation                                    # the same rays in the world (R^T d)
+        # a hit at ray parameter t is at camera depth z = t, because the camera-frame ray has z = 1
+        if shape["type"] == "sphere":
+            oc = origin - np.asarray(shape["center"], dtype=np.float64)
+            a = np.sum(d * d, axis=-1)
+            b = 2 * np.sum(d * oc, axis=-1)
+            c = oc @ oc - shape["radius"] ** 2
+            disc = b * b - 4 * a * c
+            hit = disc >= 0
+            t = (-b - np.sqrt(np.where(hit, disc, 0.0))) / (2 * a)
+            hit &= t > 0
+        else:
+            lower, upper = np.asarray(shape["lower"], dtype=np.float64), np.asarray(shape["upper"], dtype=np.float64)
+            safe = np.where(np.abs(d) < 1e-12, 1e-12, d)
+            t1, t2 = (lower - origin) / safe, (upper - origin) / safe
+            t_near = np.minimum(t1, t2).max(axis=-1)
+            t_far = np.maximum(t1, t2).min(axis=-1)
+            hit = (t_far >= t_near) & (t_near > 0)              # the cameras are outside the box
+            t = t_near
+        depth = np.where(hit, t, 0.0)
+        if kind == "ray":
+            depth = depth * np.linalg.norm(d_cam, axis=-1)
+        return depth.astype(np.float32)
+
+    return SimpleNamespace(
+        size=(width, height), intrinsics=k, cameras=cameras, render=render,
+        box={"type": "box", "lower": (-0.15, -0.10, 0.0), "upper": (0.15, 0.10, 0.40)},      # 30 x 20 x 40 cm
+        sphere={"type": "sphere", "center": (0.0, 0.0, 0.2), "radius": 0.12},
+    )

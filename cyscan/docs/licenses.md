@@ -17,6 +17,7 @@ file or the model card. TODO = not checked yet.
 | SAM 2 | | ? | ? | TODO | Phase 3. |
 | gsplat | | ? | ? | TODO | Phase 6. |
 | VGGT | | ? | ? | TODO | Only if used as a fallback. |
+| Open3D | 0.20.0 (installed with --no-deps) | ? | ? | TODO | Believed to be MIT. Read the license field printed by `pip show open3d` and record it here. |
 
 Verified source for the DA3 rows: the project README model-card table
 (github.com/ByteDance-Seed/Depth-Anything-3), read on 2026-12-04.
