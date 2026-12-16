@@ -95,3 +95,14 @@ def test_depth_maps_with_no_valid_pixels_are_an_error(shape_scene):
     nothing = np.zeros((3, 120, 160), dtype=np.float32)
     with pytest.raises(GeometryError, match="no surface"):
         fuse_depth_maps(nothing, np.tile(shape_scene.intrinsics, (3, 1, 1)), poses, SETTINGS)
+
+
+def test_a_fused_mesh_can_be_saved_and_loaded_back(shape_scene,tmp_path):
+    for name,shape in(("box",shape_scene.box),("sphere",shape_scene.sphere)):
+        mesh,_,_ = fuse_scene(shape_scene,shape)
+        path = tmp_path/f"{name}.ply"
+        assert o3d.io.write_triangle_mesh(str(path),mesh)
+        loaded =  03d.io.read_triangle_mesh(str(path))
+        assert len(loaded.vertices) == len(mesh.vertices) 
+        assert len(loaded.triangles) == len(mesh.triangles)
+        assert np.allclose(mesh_summary(loaded)["extent_m"], mesh_summary(mesh)["extent_m"], atol=1e-5)
