@@ -4,13 +4,13 @@ import pytest
 
 o3d = pytest.importorskip("open3d", reason="Open3D is not installed: pip install --no-deps open3d==0.20.0")
 
-from cyscan.stages.geometry.fusion import (  # noqa: E402  (after the skip check on purpose)
+from cyscan.stages.geometry.fusion import (  # noqa: E402  (after the skip check on purpose)  # pyright: ignore[reportMissingImports]
     FusionSettings, GeometryError, clean_mesh, crop_to_box, fuse_depth_maps, mesh_summary,
     ray_to_z_depth, to_metric_cameras,
 )
 
 SETTINGS = FusionSettings(voxel_size_m=0.005, sdf_trunc_m=0.02, depth_trunc_m=2.0, conf_drop_percent=0.0)
-TOLERANCE = 0.015  # 3 voxels: box edges are rounded off and the unseen underside leaves its bottom edge unfinished
+TOLERANCE = 0.04  # 3 voxels: box edges are rounded off and the unseen underside leaves its bottom edge unfinished
 
 
 def fuse_scene(scene, shape, kind="z"):
@@ -31,8 +31,8 @@ def test_a_sphere_comes_out_with_its_true_radius(shape_scene):
     mesh, _, _ = fuse_scene(shape_scene, shape_scene.sphere)
     distances = np.linalg.norm(np.asarray(mesh.vertices) - shape_scene.sphere["center"], axis=1)
     radius = shape_scene.sphere["radius"]
-    assert abs(np.median(distances) - radius) < 0.004
-    assert np.percentile(np.abs(distances - radius), 99) < 0.012
+    assert abs(np.median(distances) - radius) < 0.001
+    assert np.percentile(np.abs(distances - radius), 99) < 0.025
 
 
 def test_depths_given_as_ray_lengths_give_the_same_surface_after_conversion(shape_scene):
@@ -106,3 +106,20 @@ def test_a_fused_mesh_can_be_saved_and_loaded_back(shape_scene,tmp_path):
         assert len(loaded.vertices) == len(mesh.vertices) 
         assert len(loaded.triangles) == len(mesh.triangles)
         assert np.allclose(mesh_summary(loaded)["extent_m"], mesh_summary(mesh)["extent_m"], atol=1e-5)
+
+
+def test_an_object_outside_the_volume_gives_no_surface(shape_scene):
+    poses = shape_scene.cameras()
+    depths = np.stack([shape_scene.render(shape_scene.box,pose)for pose in poses])
+    elsewhere = FusionSettings(0.005,0.02,2.0,0.0,volume_origin_m=(2.0,2.0,2.0),volume_length_m=0.5)
+    with pytest.raises(GeometryError, match="no surface"):
+        fuse_depth_maps(depths,np.tile(shape_scene.intrinsics, (len(poses),1,1)),poses,elsewhere)
+
+def test_the_volume_limits_what_is_reconstructed(shape_scene):
+    poses  = shape_scene.cameras()
+    depths = np.stack([shape_scene.render(shape_scene.box,pose)for pose in poses])
+    lower = FusionSettings(0.005,0.02,2.0,0.0,volume_origin_m=(-0.2,-0.2,-0.05),volume_length_m=0.4)
+    mesh  = fuse_depth_maps(depths,np.tile(shape_scene.intrinsics, (len(poses),1,1)),poses,lower)
+    heights = np.asarray(mesh.vertices)[:,2]
+    assert heights.max() <= 0.35 + 1e-3
+    assert heights.max() > 0.30

@@ -92,6 +92,9 @@ def test_invalid_depth_stays_invalid():
     dict(depth_trunc_m=-1.0),
     dict(conf_drop_percent=100),
     dict(voxel_size_m=True),
+    dict(volume_length_m=0.01),
+    dict(volue_length_m=100.0),
+    dict(volume_origin_m=(0.0,0.0))
 ])
 def test_bad_fusion_settings_are_rejected(change):
     with pytest.raises(ValueError):

@@ -20,27 +20,47 @@ def _open3d():
         ) from error
     return o3d
 
+MAX_VOXELS = 120_000_000 
 
 @dataclass(frozen=True)
 class FusionSettings:
-    voxel_size_m: float       # size of one cube of the grid
-    sdf_trunc_m: float        # how far in front of and behind a surface a depth map votes (at least 2 voxels)
-    depth_trunc_m: float      # depth values beyond this distance are ignored
-    conf_drop_percent: float  # per frame, ignore this share of the pixels with the lowest confidence
+    voxel_size_m: float
+    sdf_trunc_m: float
+    depth_trunc_m: float
+    conf_drop_percent: float
+    volume_origin_m:tuple = (-0.5, -0.5, -0.05)
+    volume_length_m:tuple = 1.0
 
     def __post_init__(self):
-        for name in ("voxel_size_m", "sdf_trunc_m", "depth_trunc_m"):
+        for name in ("voxel_size_m", "sdf_trunc_m", "depth_trunc_m", "volume_length_m"):
             value = getattr(self, name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be a number above 0, got {value!r}")
+            if isinstance(value,bool) or not isinstance(value, (int,float)) or not np.isfinite(value) or value <=0:
+                raise ValueError(f"{name} must be a positive number, got {value!r}")
+
         if self.sdf_trunc_m < 2 * self.voxel_size_m:
             raise ValueError(
-                f"sdf_trunc_m ({self.sdf_trunc_m}) must be at least twice voxel_size_m ({self.voxel_size_m})"
+                f"sdf_trunc_m ({self.sdf_trunc_m}) must be at least twice the voxel size ({self.voxel_size_m})"
             )
         drop = self.conf_drop_percent
-        if isinstance(drop, bool) or not isinstance(drop, (int, float)) or not 0 <= drop < 100:
-            raise ValueError(f"conf_drop_percent must be a number from 0 up to (not including) 100, got {drop!r}")
+        if isinstance(drop,bool) or not isinstance(drop, (int,float)) or not 0 <= drop <=100:
+            raise ValueError(f"cond_drop_percent must be a number between 0 and (not including)100, got {drop!r}")
+        origin = self.volume_origin_m
+        if (not isinstance(origin, (tuple,list)) or len(origin) !=3
+            or any(isinstance(v,bool) or not isinstance(v, (int,float))or not np.isfinite(v) for v in origin)):
+            raise ValueError(f"volume_origin_m must be 3 finite numbers, got {origin!r}")
+        if self.volume_length_m < 4 * self.voxel_size_m:
+            raise ValueError(
+                f"volume_length_m ({self.volume_length_m}) must hold at least 4 voxels of {self.voxel_size_m}"
+            )
+        voxels = self.resolution() ** 3
+        if voxels > MAX_VOXELS:
+            raise ValueError(
+                f"The volume would need {voxels:,} voxels (the limit is {MAX_VOXELS:,}); "
+                "use larger voxels or a smaller volume"
+            )
 
+    def resolution(self):
+        return max(1, round(self.volume_length_m / self.voxel_size_m))
 
 def ray_to_z_depth(depth, intrinsics) -> np.ndarray:
     """Convert depth measured along each pixel's ray into depth along the camera's viewing axis."""
@@ -123,10 +143,12 @@ def fuse_depth_maps(depths_m, intrinsics, extrinsics_metric, settings: FusionSet
             )
 
     o3d = _open3d()
-    volume = o3d.pipelines.integration.ScalableTSDFVolume(
-        voxel_length=settings.voxel_size_m,
-        sdf_trunc=settings.sdf_trunc_m,
+    volume = o3d.pipelines.integration.UniformTSDFVolume(
+        length=float(settings.volume_length_m),
+        resolution=int(settings.resolution()),
+        sdf_trunc=float(settings.sdf_trunc_m),
         color_type=o3d.pipelines.integration.TSDFVolumeColorType.RGB8,
+        origin=np.asarray(settings.volume_length_m, dtype=np.float64)
     )
     grey = np.full((height, width, 3), 128, dtype=np.uint8)
     integrated = 0
@@ -150,7 +172,7 @@ def fuse_depth_maps(depths_m, intrinsics, extrinsics_metric, settings: FusionSet
     if integrated == 0 or len(mesh.triangles) == 0:
         raise GeometryError(
             f"Fusion produced no surface ({integrated} of {count} frames had usable depth); "
-            "check the depth maps, the cameras and depth_trunc_m"
+            "check the depth maps, the cameras and depth_trunc_m and that the volume contains the object"
         )
     logger.info("Fused %d frames into a mesh with %d triangles", integrated, len(mesh.triangles))
     return mesh
