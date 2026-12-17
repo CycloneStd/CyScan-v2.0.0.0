@@ -1,9 +1,19 @@
+"""Turning depth maps and cameras into a 3D surface: TSDF fusion with Open3D.
+
+Conventions used here (the same as the rest of CyScan):
+- a camera pose is "extrinsic": a 4x4 world-to-camera matrix, OpenCV style (x right, y down, z forward);
+- a depth map holds z-depth: the distance along the camera's viewing axis, not along the pixel's ray;
+- the surface is built in metres.
+"""
+
 import logging
 from dataclasses import dataclass
 
 import numpy as np
 
 logger = logging.getLogger(__name__)
+
+MAX_VOXELS = 128_000_000  # my estimate: about 2.5 GB with colour; bigger volumes are refused, not attempted
 
 
 class GeometryError(Exception):
@@ -20,34 +30,34 @@ def _open3d():
         ) from error
     return o3d
 
-MAX_VOXELS = 120_000_000 
 
 @dataclass(frozen=True)
 class FusionSettings:
-    voxel_size_m: float
-    sdf_trunc_m: float
-    depth_trunc_m: float
-    conf_drop_percent: float
-    volume_origin_m:tuple = (-0.5, -0.5, -0.05)
-    volume_length_m:tuple = 1.0
+    voxel_size_m: float       # size of one cube of the grid
+    sdf_trunc_m: float        # how far in front of and behind a surface a depth map votes (at least 2 voxels)
+    depth_trunc_m: float      # depth values beyond this distance are ignored
+    conf_drop_percent: float  # per frame, ignore this share of the pixels with the lowest confidence
+    # The region that is reconstructed: a cube whose lowest corner is volume_origin_m. The defaults are a
+    # 1 m cube standing on the marker (origin at the marker's centre, z up); the mesh stage supplies its own.
+    volume_origin_m: tuple = (-0.5, -0.5, -0.05)
+    volume_length_m: float = 1.0
 
     def __post_init__(self):
         for name in ("voxel_size_m", "sdf_trunc_m", "depth_trunc_m", "volume_length_m"):
             value = getattr(self, name)
-            if isinstance(value,bool) or not isinstance(value, (int,float)) or not np.isfinite(value) or value <=0:
-                raise ValueError(f"{name} must be a positive number, got {value!r}")
-
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
+                raise ValueError(f"{name} must be a number above 0, got {value!r}")
         if self.sdf_trunc_m < 2 * self.voxel_size_m:
             raise ValueError(
-                f"sdf_trunc_m ({self.sdf_trunc_m}) must be at least twice the voxel size ({self.voxel_size_m})"
+                f"sdf_trunc_m ({self.sdf_trunc_m}) must be at least twice voxel_size_m ({self.voxel_size_m})"
             )
         drop = self.conf_drop_percent
-        if isinstance(drop,bool) or not isinstance(drop, (int,float)) or not 0 <= drop <=100:
-            raise ValueError(f"cond_drop_percent must be a number between 0 and (not including)100, got {drop!r}")
+        if isinstance(drop, bool) or not isinstance(drop, (int, float)) or not 0 <= drop < 100:
+            raise ValueError(f"conf_drop_percent must be a number from 0 up to (not including) 100, got {drop!r}")
         origin = self.volume_origin_m
-        if (not isinstance(origin, (tuple,list)) or len(origin) !=3
-            or any(isinstance(v,bool) or not isinstance(v, (int,float))or not np.isfinite(v) for v in origin)):
-            raise ValueError(f"volume_origin_m must be 3 finite numbers, got {origin!r}")
+        if (not isinstance(origin, (tuple, list)) or len(origin) != 3
+                or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v) for v in origin)):
+            raise ValueError(f"volume_origin_m must be three numbers, got {origin!r}")
         if self.volume_length_m < 4 * self.voxel_size_m:
             raise ValueError(
                 f"volume_length_m ({self.volume_length_m}) must hold at least 4 voxels of {self.voxel_size_m}"
@@ -59,8 +69,10 @@ class FusionSettings:
                 "use larger voxels or a smaller volume"
             )
 
-    def resolution(self):
+    def resolution(self) -> int:
+        """Voxels along one side of the cube."""
         return max(1, round(self.volume_length_m / self.voxel_size_m))
+
 
 def ray_to_z_depth(depth, intrinsics) -> np.ndarray:
     """Convert depth measured along each pixel's ray into depth along the camera's viewing axis."""
@@ -143,12 +155,14 @@ def fuse_depth_maps(depths_m, intrinsics, extrinsics_metric, settings: FusionSet
             )
 
     o3d = _open3d()
+    # The scalable volume returned nothing in the installed Open3D build (found by a diagnostic: even a flat
+    # wall gave no triangles); the uniform volume works, and a fixed region above the marker is what we want anyway.
     volume = o3d.pipelines.integration.UniformTSDFVolume(
         length=float(settings.volume_length_m),
         resolution=int(settings.resolution()),
         sdf_trunc=float(settings.sdf_trunc_m),
         color_type=o3d.pipelines.integration.TSDFVolumeColorType.RGB8,
-        origin=np.asarray(settings.volume_length_m, dtype=np.float64)
+        origin=np.asarray(settings.volume_origin_m, dtype=np.float64),
     )
     grey = np.full((height, width, 3), 128, dtype=np.uint8)
     integrated = 0
@@ -172,7 +186,7 @@ def fuse_depth_maps(depths_m, intrinsics, extrinsics_metric, settings: FusionSet
     if integrated == 0 or len(mesh.triangles) == 0:
         raise GeometryError(
             f"Fusion produced no surface ({integrated} of {count} frames had usable depth); "
-            "check the depth maps, the cameras and depth_trunc_m and that the volume contains the object"
+            "check the depth maps, the cameras, depth_trunc_m, and that the volume contains the object"
         )
     logger.info("Fused %d frames into a mesh with %d triangles", integrated, len(mesh.triangles))
     return mesh

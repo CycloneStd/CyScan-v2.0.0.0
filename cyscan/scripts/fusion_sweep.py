@@ -1,6 +1,6 @@
 import time 
 import numpy as np 
-from cyscan.stages.geometry.fusion import FusionSettings, fuuse_depth_maps, mesh_summary
+from cyscan.stages.geometry.fusion import FusionSettings, fuse_depth_maps, mesh_summary
 
 W,H=160,120
 K=np.array([[140.0,0,79.5],[0,140.0,59.5],[0,0,1.0]])
@@ -61,10 +61,10 @@ def main()->None:
     print(f"true size of the box: {TRUE.tolist()} m, {len(poses)} cameras\n")
     for voxel, truncation in CONFIGS:
         settings = FusionSettings(voxel,truncation,3.0,0.0,
-                                  volume_origin_m=(-0.3,-0.3,-0.05), volume_lenght_m=0.6)
+                                  volume_origin_m=(-0.3,-0.3,-0.05), volume_length_m=0.6)
         started = time.monotonic()
         try:
-            mesh = fuuse_depth_maps(depths,intrinsics,poses,settings)
+            mesh = fuse_depth_maps(depths,intrinsics,poses,settings)
         except Exception as error:
             print(f"Voxel {voxel*1000:4.1f} mm  truncation {truncation*1000:4.1f} mm -> {type(error).__name__}: {error}")
             continue
