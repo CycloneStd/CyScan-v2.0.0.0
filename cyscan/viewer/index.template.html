@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyScan: $title</title>
+$scripts
+<style>
+  :root { color-scheme: light dark; --bg: #f4f3f0; --fg: #1d1d1b; --soft: #6b6963; --line: #d9d6cf; --warn: #9a4a00; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #181816; --fg: #efede8; --soft: #a5a29a; --line: #35342f; --warn: #ffb066; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  model-viewer { display: block; width: 100%; height: 68vh; min-height: 320px; background: #e7e5e0; }
+  #splat { position: relative; width: 100%; height: 68vh; min-height: 320px; background: #e7e5e0; touch-action: none; overflow: hidden; }
+  #splat canvas { display: block; }
+  #splat-status { position: absolute; inset: 45% 0 auto; margin: 0; text-align: center; color: #4a4843; }
+  .tabs { display: flex; gap: 8px; padding: 10px 12px; }
+  .tabs button { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  .tabs button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+  [hidden] { display: none !important; }
+  .bar { display: flex; gap: 8px; position: absolute; right: 12px; bottom: 12px; }
+  button { font: inherit; padding: 10px 16px; border: 0; border-radius: 6px; background: #1d1d1b; color: #fff; cursor: pointer; }
+  main { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 1.3rem; margin: 0 0 12px; overflow-wrap: anywhere; }
+  h2 { font-size: 1rem; margin: 28px 0 8px; }
+  dl { display: grid; grid-template-columns: minmax(110px, 180px) 1fr; margin: 0; }
+  dt, dd { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  dt { color: var(--soft); }
+  .warnings { color: var(--warn); padding-left: 20px; }
+  .photos { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+  .photos img { width: 100%; display: block; border-radius: 4px; }
+</style>
+</head>
+<body>
+$views
+<main>
+  <h1>$title</h1>
+  <p id="failed" hidden>The 3D model could not be loaded. The photos below show the object.</p>
+  <dl>$facts</dl>
+  <h2>Checks</h2>
+  $warnings
+  <h2>Photos from the capture</h2>
+  <div class="photos">$photos</div>
+</main>
+<script>
+  const viewer = document.getElementById("viewer"), splat = document.getElementById("splat");
+  if (viewer) {
+    document.getElementById("reset").addEventListener("click", () => {
+      viewer.cameraOrbit = "auto auto auto"; viewer.cameraTarget = "auto auto auto"; viewer.fieldOfView = "auto";
+    });
+    viewer.addEventListener("error", () => { document.getElementById("failed").hidden = false; });
+  }
+  const tabs = document.querySelectorAll(".tabs button");
+  tabs.forEach((tab) => tab.addEventListener("click", () => {
+    tabs.forEach((other) => other.setAttribute("aria-pressed", String(other === tab)));
+    splat.hidden = tab.dataset.show !== "splat"; viewer.hidden = !splat.hidden;
+  }));
+</script>
+</body>
+</html>

@@ -22,8 +22,8 @@ def test_unknown_key_is_rejected(tmp_path):
 
 def test_unknown_section_is_rejected(tmp_path):
     override = tmp_path / "extra.yaml"
-    override.write_text("splat:\n  steps: 100\n")
-    with pytest.raises(ConfigError, match="splat"):
+    override.write_text("marketplace:\n  steps: 100\n")
+    with pytest.raises(ConfigError, match="marketplace"):
         load_config(override)
 
 
@@ -72,6 +72,7 @@ def test_default_depth_settings_are_valid_and_never_allow_non_commercial_models(
     "ref_view_strategy: random",
     "device: tpu",
     "allow_noncommercial: maybe",
+    "max_frames: 1",
 ])
 def test_bad_depth_values_are_rejected(tmp_path, text):
     override = tmp_path / "bad.yaml"
@@ -115,3 +116,19 @@ def test_scale_settings_can_be_overridden(tmp_path):
     scale = load_config(override).scale
     assert (scale.marker_size_cm, scale.marker_id) == (9.8, 12)
     assert scale.min_marker_frames == load_config().scale.min_marker_frames  # the rest keep their defaults
+
+
+@pytest.mark.parametrize("text", [
+    "voxel_size_m: 0",
+    "sdf_trunc_m: 0.006",
+    "conf_drop_percent: 100",
+    "depth_kind: sideways",
+    "region_min_m: [0, 0]",
+    "region_max_m: [-1, 1, 1]",
+    "min_component_fraction: 2",
+])
+def test_bad_mesh_values_are_rejected(tmp_path, text):
+    override = tmp_path / "bad.yaml"
+    override.write_text(f"mesh:\n  {text}\n")
+    with pytest.raises(ConfigError, match=text.split(":")[0]):
+        load_config(override)

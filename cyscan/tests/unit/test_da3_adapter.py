@@ -164,3 +164,54 @@ def test_load_reports_missing_pytorch_clearly(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", None)
     with pytest.raises(DepthStageError, match="PyTorch"):
         load_da3(settings())
+
+
+def test_missing_unused_packages_get_placeholders_that_fail_when_used(monkeypatch):
+    import sys
+
+    from cyscan.stages.depth import da3_adapter
+
+    monkeypatch.setattr(da3_adapter, "UNUSED_DA3_MODULES", {
+        "not_a_real_package": ("not_a_real_package.core.things", ("Thing",)),
+        "json": ("json.tool", ()),  # installed: must be left alone
+    })
+    before = sys.modules["json"]
+    try:
+        assert da3_adapter.add_placeholders_for_unused_modules() == ["not_a_real_package"]
+        from not_a_real_package.core.things import Thing
+        with pytest.raises(DepthStageError, match="not used by CyScan"):
+            Thing()
+        assert sys.modules["json"] is before
+    finally:
+        for name in [n for n in sys.modules if n.split(".")[0] == "not_a_real_package"]:
+            del sys.modules[name]
+
+
+def test_half_precision_is_ignored_on_the_cpu_and_always_restored():
+    from types import SimpleNamespace
+
+    from cyscan.stages.depth.da3_adapter import suitable_precision
+
+    original = object()
+    torch = SimpleNamespace(autocast=original)
+    with pytest.raises(RuntimeError):
+        with suitable_precision(torch, "cpu"):
+            with torch.autocast(device_type="cpu", dtype="half"):
+                raise RuntimeError("the model failed")
+    assert torch.autocast is original
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_emulated_bfloat16_does_not_count_as_supported(native):
+    from types import SimpleNamespace
+
+    from cyscan.stages.depth.da3_adapter import suitable_precision
+
+    def is_bf16_supported(including_emulation=True):
+        return native or including_emulation
+
+    torch = SimpleNamespace(autocast="untouched", cuda=SimpleNamespace(is_bf16_supported=is_bf16_supported))
+    with suitable_precision(torch, "cuda"):
+        assert torch.cuda.is_bf16_supported() is native
+        assert torch.autocast == "untouched"
+    assert torch.cuda.is_bf16_supported is is_bf16_supported

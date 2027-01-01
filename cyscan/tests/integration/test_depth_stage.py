@@ -94,6 +94,7 @@ def test_depth_json_records_model_checks_and_timing(frames_run, fake_model):
     assert on_disk["source"] == {
         "stage": "01_frames",
         "frame_count": 4,
+        "frames_available": 4,
         "image_size": {"width": 32, "height": 24},
     }
     assert on_disk["depth_image_size"] == {"width": 8, "height": 6}
@@ -159,3 +160,17 @@ def test_real_preprocess_output_feeds_the_depth_stage(
     )
     assert saved == [f"{index:06d}" for index in kept]
     assert all(path.is_file() for path in calls[0])
+
+
+def test_frames_beyond_the_limit_are_thinned_out_evenly(frames_run, fake_model):
+    from cyscan.stages.depth.reader import load_depth_stage
+    from cyscan.stages.depth.stage import run_depth, spread_evenly
+
+    predict, info, calls = fake_model
+    document = run_depth(frames_run, predict, info, max_frames=2)
+    assert [path.stem for path in calls[0]] == ["000000", "000031"]
+    assert document["source"]["frame_count"] == 2 and document["source"]["frames_available"] == 4
+    assert load_depth_stage(frames_run.root).stems == ["000000", "000031"]
+    picked = spread_evenly(112, 64)
+    assert len(set(picked)) == 64 and picked[0] == 0 and picked[-1] == 111
+    assert spread_evenly(5, 64) == [0, 1, 2, 3, 4]
