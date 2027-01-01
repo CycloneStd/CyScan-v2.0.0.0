@@ -107,7 +107,7 @@ def depth_command(args) -> int:
     setup_logging(run.logs_dir)
     try:
         predict, info = load_da3(config.depth)
-        document = run_depth(run, predict, info)
+        document = run_depth(run, predict, info, config.depth.max_frames)
     except (DepthStageError, DepthContractError, OSError) as error:
         logger.error("Depth stage failed: %s", error)
         logger.error("Run folder (with logs): %s", run.root)

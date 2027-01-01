@@ -45,8 +45,11 @@ class DepthConfig:
     ref_view_strategy: str
     device: str
     allow_noncommercial: bool
+    max_frames: int = 112
 
     def __post_init__(self):
+        if isinstance(self.max_frames, bool) or not isinstance(self.max_frames, int) or self.max_frames < 2:
+            raise ValueError(f"max_frames must be a whole number of at least 2, got {self.max_frames!r}")
         if not isinstance(self.checkpoint, str) or not self.checkpoint.strip():
             raise ValueError(f"checkpoint must be a non-empty text, got {self.checkpoint!r}")
         if isinstance(self.process_res, bool) or not isinstance(self.process_res, int) or self.process_res < 64:

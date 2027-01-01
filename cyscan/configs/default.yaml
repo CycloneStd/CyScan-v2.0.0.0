@@ -10,6 +10,7 @@ depth:
   process_res: 504            # the model resizes each frame so its longer side is this many pixels (its default)
   ref_view_strategy: middle   # which frame the model treats as the reference; its documentation recommends "middle" for video
   device: auto                # auto = use the GPU if there is one, otherwise the CPU
+  max_frames: 112             # the model sees all frames at once, so memory limits their number; more are thinned out evenly. 112 frames at 504 used 7.4 GB on a Tesla T4; lower this on a smaller card or a CPU.
   allow_noncommercial: false  # keep false: CyScan is commercial. true only for research comparisons with non-commercial checkpoints.
 
 

@@ -92,7 +92,14 @@ def _read_selected_frames(run: Run):
     return size, [frames_dir / name for name in names], indices
 
 
-def run_depth(run: Run, predict: Predict, info: ModelInfo) -> dict:
+def spread_evenly(count: int, limit: int | None) -> list[int]:
+    """Positions of at most `limit` items spread evenly over `count` items, always with the first and the last."""
+    if limit is None or count <= limit:
+        return list(range(count))
+    return [round(i * (count - 1) / (limit - 1)) for i in range(limit)]
+
+
+def run_depth(run: Run, predict: Predict, info: ModelInfo, max_frames: int | None = None) -> dict:
     """Run the model on selected frames and save the results. Returns depth.json contents."""
     started = time.monotonic()
 
@@ -103,6 +110,11 @@ def run_depth(run: Run, predict: Predict, info: ModelInfo) -> dict:
         )
 
     source_size, paths, indices = _read_selected_frames(run)
+    available = len(paths)
+    chosen = spread_evenly(available, max_frames)
+    paths, indices = [paths[i] for i in chosen], [indices[i] for i in chosen]
+    if len(paths) < available:
+        logger.info("Using %d of the %d selected frames (depth.max_frames)", len(paths), available)
 
     logger.info("Running %s on %d frames", info.name, len(paths))
     predict_started = time.monotonic()
@@ -161,6 +173,7 @@ def run_depth(run: Run, predict: Predict, info: ModelInfo) -> dict:
         "source": {
             "stage": FRAMES_DIR,
             "frame_count": len(paths),
+            "frames_available": available,
             "image_size": source_size,
         },
         "depth_image_size": depth_size,

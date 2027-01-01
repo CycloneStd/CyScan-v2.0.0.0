@@ -72,6 +72,7 @@ def test_default_depth_settings_are_valid_and_never_allow_non_commercial_models(
     "ref_view_strategy: random",
     "device: tpu",
     "allow_noncommercial: maybe",
+    "max_frames: 1",
 ])
 def test_bad_depth_values_are_rejected(tmp_path, text):
     override = tmp_path / "bad.yaml"

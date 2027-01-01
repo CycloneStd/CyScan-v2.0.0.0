@@ -1,4 +1,8 @@
+import contextlib
+import importlib.util
 import logging
+import sys
+import types
 from importlib import metadata
 
 import numpy as np
@@ -16,6 +20,68 @@ KNOWN_CHECKPOINTS = {
     "da3-giant": ("CC-BY-NC-4.0", False, "relative"),
     "da3nested-giant-large": ("CC-BY-NC-4.0", False, "metric"),
 }
+
+
+# Depth Anything 3 imports these when it starts, but only its exporters and its alignment to poses supplied by the
+# caller use them. CyScan uses neither, so they need not be installed (check evo's licence before ever adding it).
+UNUSED_DA3_MODULES = {
+    "evo": ("evo.core.trajectory", ("PosePath3D",)),
+    "moviepy": ("moviepy.editor", ()),
+    "pycolmap": ("pycolmap", ()),
+}
+
+
+def _placeholder_module(name: str, attributes) -> types.ModuleType:
+    module = types.ModuleType(name)
+    module.__path__ = []
+
+    def unavailable(attribute):
+        def fail(*args, **kwargs):
+            raise DepthStageError(f"{name}.{attribute} is not installed: this part of Depth Anything 3 is not used by CyScan")
+        return fail
+
+    for attribute in attributes:
+        setattr(module, attribute, unavailable(attribute))
+    return module
+
+
+def add_placeholders_for_unused_modules() -> list[str]:
+    """Let Depth Anything 3 be imported without the packages above. Installed packages are left alone."""
+    added = []
+    for package, (dotted, attributes) in UNUSED_DA3_MODULES.items():
+        if package in sys.modules or importlib.util.find_spec(package) is not None:
+            continue
+        parts = dotted.split(".")
+        for i in range(1, len(parts) + 1):
+            name = ".".join(parts[:i])
+            sys.modules[name] = _placeholder_module(name, attributes if i == len(parts) else ())
+            if i > 1:
+                setattr(sys.modules[".".join(parts[:i - 1])], parts[i - 1], sys.modules[name])
+        added.append(package)
+    return added
+
+
+@contextlib.contextmanager
+def suitable_precision(torch, device: str):
+    """Correct the number format Depth Anything 3 chooses, while the model runs.
+
+    CPU: it always asks for half precision, which took nearly twice as long as float32 on a laptop (4 frames at
+    252 px: 7.1 s against 4.0 s), so the request is ignored.
+    GPU: it uses bfloat16 whenever PyTorch says it is supported, and PyTorch also says so for cards that only emulate
+    it, such as the Tesla T4. There, 48 frames asked for 97 GiB of memory. Answering for real support only
+    makes it take its own float16 path. Cards with real bfloat16 support are not affected.
+    """
+    if device == "cpu":
+        owner, name, replacement = torch, "autocast", lambda *args, **kwargs: contextlib.nullcontext()
+    else:
+        really_supported = torch.cuda.is_bf16_supported(including_emulation=False)
+        owner, name, replacement = torch.cuda, "is_bf16_supported", lambda *args, **kwargs: really_supported
+    original = getattr(owner, name)
+    setattr(owner, name, replacement)
+    try:
+        yield
+    finally:
+        setattr(owner, name, original)
 
 
 def check_checkpoint(checkpoint: str, allow_noncommercial: bool) -> tuple[str, str]:
@@ -73,6 +139,7 @@ def load_da3(settings: DepthConfig) -> tuple[Predict, ModelInfo]:
     license_name, scale = check_checkpoint(settings.checkpoint, settings.allow_noncommercial)
     try:
         import torch
+        add_placeholders_for_unused_modules()
         from depth_anything_3.api import DepthAnything3
     except ImportError as error:
         raise DepthStageError(
@@ -96,7 +163,7 @@ def load_da3(settings: DepthConfig) -> tuple[Predict, ModelInfo]:
     def predict(paths) -> DepthPrediction:
         if device == "cuda":
             torch.cuda.reset_peak_memory_stats()
-        with torch.no_grad():
+        with torch.no_grad(), suitable_precision(torch, device):
             raw = model.inference(
                 image=[str(path) for path in paths],
                 process_res=settings.process_res,
