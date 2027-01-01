@@ -14,6 +14,12 @@ def write_json_atomically(path: Path, data: dict) -> None:
     os.replace(temp, path)
 
 
+def write_bytes_atomically(path: Path, data: bytes) -> None:
+    temp = path.with_name(path.name + ".tmp")
+    temp.write_bytes(data)
+    os.replace(temp, path)
+
+
 def save_npy_atomically(path: Path, array: np.ndarray) -> None:
     """Save an array as a float32 .npy file, using the same write-then-rename approach."""
     temp = path.with_name(path.name + ".tmp")

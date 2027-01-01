@@ -9,6 +9,7 @@ from cyscan import paths
 
 REF_VIEW_STRATEGIES = ("first", "middle", "saddle_balanced", "saddle_sim_range")
 DEVICES = ("auto", "cuda", "cpu")
+DEPTH_KINDS = ("z", "ray")
 
 
 class ConfigError(Exception):
@@ -89,12 +90,90 @@ class ScaleConfig:
             raise ValueError(f"max_fit_error_ratio must be a number above 0 and up to 1, got {self.max_fit_error_ratio!r}")
 
 @dataclass(frozen=True)
+class MasksConfig:
+    checkpoint: str
+    revision: str
+    device: str
+    prompt_frames: int
+
+    def __post_init__(self):
+        for name in ("checkpoint", "revision"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty text, got {value!r}")
+        if self.device not in DEVICES:
+            raise ValueError(f"device must be one of {DEVICES}, got {self.device!r}")
+        if isinstance(self.prompt_frames, bool) or not isinstance(self.prompt_frames, int) or self.prompt_frames < 1:
+            raise ValueError(f"prompt_frames must be a whole number of at least 1, got {self.prompt_frames!r}")
+
+@dataclass(frozen=True)
+class SplatConfig:
+    steps: int
+    max_image_side: int
+    start_points: int
+    test_every: int
+    camera_rate: float
+    min_opacity: float
+
+    def __post_init__(self):
+        for name, least in (("steps", 1), ("max_image_side", 64), ("start_points", 100), ("test_every", 0)):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < least:
+                raise ValueError(f"{name} must be a whole number of at least {least}, got {value!r}")
+        if self.test_every == 1:
+            raise ValueError("test_every must be 0 (no test frames) or at least 2: 1 would leave nothing to train on")
+        if not _is_number(self.camera_rate) or not 0 <= self.camera_rate < 0.1:
+            raise ValueError(f"camera_rate must be a number from 0 to 0.1, got {self.camera_rate!r}")
+        if not _is_number(self.min_opacity) or not 0 <= self.min_opacity < 1:
+            raise ValueError(f"min_opacity must be from 0 up to (not including) 1, got {self.min_opacity!r}")
+
+@dataclass(frozen=True)
+class MeshConfig:
+    voxel_size_m: float
+    sdf_trunc_m: float
+    depth_trunc_m: float
+    conf_drop_percent: float
+    depth_kind: str
+    region_min_m: list
+    region_max_m: list
+    min_component_fraction: float
+    use_masks: bool = True
+    use_splat: bool = True
+
+    def __post_init__(self):
+        for name in ("voxel_size_m", "sdf_trunc_m", "depth_trunc_m"):
+            value = getattr(self, name)
+            if not _is_number(value) or not 0 < value < float("inf"):
+                raise ValueError(f"{name} must be a number above 0, got {value!r}")
+        if self.sdf_trunc_m < 2 * self.voxel_size_m:
+            raise ValueError(f"sdf_trunc_m must be at least twice voxel_size_m, got {self.sdf_trunc_m!r}")
+        if not _is_number(self.conf_drop_percent) or not 0 <= self.conf_drop_percent < 100:
+            raise ValueError(f"conf_drop_percent must be from 0 up to (not including) 100, got {self.conf_drop_percent!r}")
+        for name in ("use_masks", "use_splat"):
+            if not isinstance(getattr(self, name), bool):
+                raise ValueError(f"{name} must be true or false, got {getattr(self, name)!r}")
+        if self.depth_kind not in DEPTH_KINDS:
+            raise ValueError(f"depth_kind must be one of {DEPTH_KINDS}, got {self.depth_kind!r}")
+        for name in ("region_min_m", "region_max_m"):
+            value = getattr(self, name)
+            if (not isinstance(value, (list, tuple)) or len(value) != 3
+                    or not all(_is_number(v) and abs(v) < float("inf") for v in value)):
+                raise ValueError(f"{name} must be a list of three numbers, got {value!r}")
+        if any(low >= high for low, high in zip(self.region_min_m, self.region_max_m)):
+            raise ValueError(f"region_min_m {self.region_min_m} must be below region_max_m {self.region_max_m} on every axis")
+        if not _is_number(self.min_component_fraction) or not 0 <= self.min_component_fraction <= 1:
+            raise ValueError(f"min_component_fraction must be a number from 0 to 1, got {self.min_component_fraction!r}")
+
+@dataclass(frozen=True)
 class Config:
     preprocess: PreprocessConfig
     # load_config always fills this in. It is optional only so that code and tests that deal with
     # the preprocess stage alone do not have to build a depth section.
     depth: DepthConfig | None = None
     scale: ScaleConfig | None = None
+    mesh: MeshConfig | None = None
+    masks: MasksConfig | None = None
+    splat: SplatConfig | None = None
 
 
 def _read_yaml(path: Path) -> dict:
@@ -138,7 +217,7 @@ def load_config(override: Path | None = None) -> Config:
     if override is not None:
         data = _merge(data, _read_yaml(Path(override)))
 
-    unknown_sections = set(data) - {"preprocess", "depth", "scale"}
+    unknown_sections = set(data) - {"preprocess", "depth", "scale", "mesh", "masks", "splat"}
     if unknown_sections:
         raise ConfigError(f"Unknown config section(s): {sorted(unknown_sections)}")
 
@@ -146,4 +225,7 @@ def load_config(override: Path | None = None) -> Config:
         preprocess=_build_section(PreprocessConfig, data.get("preprocess", {}), "preprocess"),
         depth=_build_section(DepthConfig, data.get("depth", {}), "depth"),
         scale=_build_section(ScaleConfig, data.get("scale", {}), "scale"),
+        splat=_build_section(SplatConfig, data.get("splat", {}), "splat"),
+        masks=_build_section(MasksConfig, data.get("masks", {}), "masks"),
+        mesh=_build_section(MeshConfig, data.get("mesh", {}), "mesh"),
     )

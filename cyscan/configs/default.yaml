@@ -14,6 +14,13 @@ depth:
   allow_noncommercial: false  # keep false: CyScan is commercial. true only for research comparisons with non-commercial checkpoints.
 
 
+masks:
+  checkpoint: facebook/sam2.1-hiera-small   # Apache 2.0
+  revision: ee5bba1d82bb8749febdf90f45e84b687142ba03   # the exact version that was tested
+  device: auto
+  prompt_frames: 8            # in how many frames the object is pointed out to the model; it follows it in between
+
+
 scale: 
   marker_id: 7
   marker_size_cm: 10.0
@@ -22,3 +29,26 @@ scale:
   min_ambiguity: 1.5
   min_side_px: 40
   max_fit_error_ratio: 0.10
+
+
+splat:                        # needs an NVIDIA GPU with gsplat
+  steps: 7000
+  max_image_side: 1008        # frames are shrunk to this; larger is sharper but slower and needs more GPU memory
+  start_points: 120000
+  test_every: 8               # every 8th frame is kept out of the training to measure quality; 0 = use all frames
+  camera_rate: 0.001          # how fast the estimated cameras are corrected during training; 0 = never
+  min_opacity: 0.05           # fainter splats are removed at the end
+
+
+mesh:                         # all values are first guesses, to be checked on the first real run
+  voxel_size_m: 0.004         # size of one cube of the 3D grid; smaller = finer but slower and noisier
+  sdf_trunc_m: 0.012          # how far around a surface each depth map votes; larger closes noise but fattens the object
+  depth_trunc_m: 3.0          # ignore anything further from the camera than this
+  conf_drop_percent: 20       # per frame, ignore this share of the pixels the model trusts least
+  depth_kind: z               # z = distance along the viewing axis, ray = along the pixel's ray. z was confirmed for DA3-SMALL on real frames (2026-12-31).
+  # The box that is reconstructed, in metres from the marker's centre: x along the marker's top edge, y up the page, z up.
+  region_min_m: [-0.6, -0.6, 0.01]   # z starts just above the floor, which removes the floor and the marker
+  region_max_m: [0.6, 0.6, 1.2]
+  use_masks: true             # if the run has masks, only the object's own pixels are fused
+  use_splat: true             # if the run has a splat, use its cleaner depth and corrected cameras
+  min_component_fraction: 0.005  # drop loose pieces smaller than this share of the largest piece; 0.05 lost two chair legs

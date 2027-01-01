@@ -34,6 +34,10 @@ def configs_dir() -> Path:
     return REPO_ROOT / "cyscan" / "configs"
 
 
+def viewer_assets_dir() -> Path:
+    return REPO_ROOT / "cyscan" / "viewer"
+
+
 def videos_dir() -> Path:
     return workspace_root() / "data" / "videos"
 
